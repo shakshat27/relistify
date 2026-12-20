@@ -1,0 +1,26 @@
+{
+  "projects": [
+    {
+      "id": "seed-aura",
+      "name": "AuraSip Hydration",
+      "brand": "Aura Labs",
+      "skus": 48,
+      "status": "Scaling",
+      "owner": "Nora",
+      "createdAt": "2026-05-01T14:00:00.000Z",
+      "updatedAt": "2026-05-06T14:00:00.000Z",
+      "listingDrafts": []
+    },
+    {
+      "id": "seed-lumen",
+      "name": "LumenFlow Lighting",
+      "brand": "LumenFlow",
+      "skus": 18,
+      "status": "In review",
+      "owner": "Imani",
+      "createdAt": "2026-05-02T10:10:00.000Z",
+      "updatedAt": "2026-05-06T12:30:00.000Z",
+      "listingDrafts": []
+    }
+  ]
+}
