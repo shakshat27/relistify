@@ -19,9 +19,8 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Relistify - AI Listing Design Studio",
-  description:
-    "Design premium Amazon listings once, then scale them across your catalog with AI-native workflows.",
+  title: "Relistify",
+  description: "Write one master Amazon listing, check it against listing rules, and adapt it to every SKU.",
 };
 
 export default function RootLayout({

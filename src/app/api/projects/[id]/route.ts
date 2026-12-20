@@ -1,36 +1,23 @@
 import { NextResponse } from "next/server";
-import { getProject, updateProject } from "@/lib/store";
+import { getStore } from "@/lib/db";
+import { handle, notFound, readJson } from "@/lib/http";
+import { parseProjectInput, projectView } from "@/lib/service";
 
 export const runtime = "nodejs";
 
-type RouteContext = { params: Promise<{ id: string }> };
+type Ctx = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, context: RouteContext) {
-  const { id } = await context.params;
-  const project = await getProject(id);
+export const GET = handle(async (_request, ctx: Ctx) => {
+  const view = projectView(getStore(), (await ctx.params).id);
+  return view ? NextResponse.json(view) : notFound();
+});
 
-  if (!project) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
+export const PATCH = handle(async (request, ctx: Ctx) => {
+  const patch = parseProjectInput(await readJson(request), true);
+  const project = getStore().updateProject((await ctx.params).id, patch);
+  return project ? NextResponse.json({ project }) : notFound();
+});
 
-  return NextResponse.json({ project });
-}
-
-export async function PATCH(request: Request, context: RouteContext) {
-  const { id } = await context.params;
-  const body = (await request.json()) as {
-    name?: string;
-    brand?: string;
-    skus?: number;
-    status?: "Draft" | "Scaling" | "Ready" | "In review" | "QA";
-    owner?: string;
-  };
-
-  const project = await updateProject(id, body);
-
-  if (!project) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  return NextResponse.json({ project });
-}
+export const DELETE = handle(async (_request, ctx: Ctx) =>
+  getStore().deleteProject((await ctx.params).id) ? new NextResponse(null, { status: 204 }) : notFound()
+);

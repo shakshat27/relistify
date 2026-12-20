@@ -1,0 +1,302 @@
+{
+  "about": "Golden set for the listing linter. Each case patches the clean base listing. 'expect' rules must fire; 'forbid' rules must not (false-positive traps). Written by hand; not taken from real listings.",
+  "base": {
+    "title": "AuraSip Insulated Steel Water Bottle, Leak-Proof Flip Lid, Double-Wall Vacuum",
+    "bullets": [
+      "Keeps drinks cold for 24 hours with double-wall vacuum insulation.",
+      "Leak-proof flip lid that opens with one hand.",
+      "Made from 18/8 stainless steel with no plastic taste.",
+      "Fits most car cup holders and gym bag pockets.",
+      "Includes one bottle and one spare lid seal."
+    ],
+    "description": "The AuraSip bottle keeps water cold through a full day of commuting and training.",
+    "searchTerms": "thermos flask hydration gym commute cold drinks travel tumbler",
+    "imageGuidance": [
+      "Main image on white"
+    ]
+  },
+  "brand": "AuraSip",
+  "cases": [
+    {
+      "id": "clean",
+      "patch": {},
+      "expect": [],
+      "forbid": [
+        "*"
+      ]
+    },
+    {
+      "id": "title-201",
+      "patch": {
+        "title": "AuraSip Insulated Steel Water Bottle with Leak-Proof Flip Lid and Double-Wall Vacuum Insulation for Gym, Office, Travel, Hiking and Cycling, Keeps Drinks Cold 24 Hours, Fits Most Cup Holders and Car Door Pockets"
+      },
+      "expect": [
+        "title.length"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "title-exclaim",
+      "patch": {
+        "title": "AuraSip Steel Water Bottle - Stays Cold All Day!"
+      },
+      "expect": [
+        "title.chars"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "brand-with-exclaim",
+      "brand": "Yahoo!",
+      "patch": {
+        "title": "Yahoo! Steel Water Bottle, 750 ml"
+      },
+      "expect": [],
+      "forbid": [
+        "title.chars"
+      ]
+    },
+    {
+      "id": "title-repeat",
+      "patch": {
+        "title": "AuraSip Water Bottle, Sports Water Bottle, Kids Water Bottle"
+      },
+      "expect": [
+        "title.repeat"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "repeat-trap-prepositions",
+      "patch": {
+        "title": "AuraSip Bottle for Gym, for Office, for Travel and for Kids"
+      },
+      "expect": [],
+      "forbid": [
+        "title.repeat"
+      ]
+    },
+    {
+      "id": "repeat-trap-units",
+      "patch": {
+        "title": "AuraSip Bottle Set, 2 x 500 ml, 1 x 1 L, 1 x 750 ml"
+      },
+      "expect": [],
+      "forbid": [
+        "title.repeat"
+      ]
+    },
+    {
+      "id": "caps",
+      "patch": {
+        "title": "AuraSip PREMIUM Steel Water Bottle"
+      },
+      "expect": [
+        "title.caps"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "caps-trap-acronyms",
+      "patch": {
+        "title": "AuraSip Steel Bottle, BPA Free, LED Temperature Lid, USB-C"
+      },
+      "expect": [],
+      "forbid": [
+        "title.caps"
+      ]
+    },
+    {
+      "id": "search-bytes",
+      "patch": {
+        "searchTerms": "thermos flask hydration gym commute cold drinks travel tumbler insulated cup mug canteen jug flask sports outdoor camping hiking cycling running yoga pilates crossfit office school kids adults men women boys girls teens dorm college gift idea birthday christmas"
+      },
+      "expect": [
+        "searchTerms.bytes"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "search-redundant",
+      "patch": {
+        "searchTerms": "water bottle thermos aurasip"
+      },
+      "expect": [
+        "searchTerms.redundant"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "pesticide",
+      "patch": {
+        "bullets": [
+          "Antimicrobial lid keeps the spout fresh.",
+          "b",
+          "c",
+          "d",
+          "e"
+        ]
+      },
+      "expect": [
+        "claim.pesticide"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "kills-germs",
+      "patch": {
+        "description": "The silver-ion lining kills 99.9% of bacteria."
+      },
+      "expect": [
+        "claim.pesticide"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical",
+      "patch": {
+        "description": "Staying hydrated with AuraSip helps relieve anxiety and cures headaches."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-relieves",
+      "patch": {
+        "bullets": [
+          "Contoured lumbar support relieves lower back pain.",
+          "b",
+          "c",
+          "d",
+          "e"
+        ]
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-trap-treated",
+      "patch": {
+        "description": "Powder-coated and heat-treated for a grippy finish; a treat to hold."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.medical"
+      ]
+    },
+    {
+      "id": "medical-trap-prevents-leaks",
+      "patch": {
+        "description": "The locking lid prevents leaks in your bag and eases one-handed sipping."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.medical"
+      ]
+    },
+    {
+      "id": "fda",
+      "patch": {
+        "description": "Made from FDA-approved food-grade steel."
+      },
+      "expect": [
+        "claim.fda"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "promo-price",
+      "patch": {
+        "description": "Order today for free shipping."
+      },
+      "expect": [
+        "promo.price"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "promo-trap-wholesale",
+      "patch": {
+        "description": "Also available in wholesale packs; see the size options."
+      },
+      "expect": [],
+      "forbid": [
+        "promo.price"
+      ]
+    },
+    {
+      "id": "ranking",
+      "patch": {
+        "title": "AuraSip #1 Steel Water Bottle"
+      },
+      "expect": [
+        "promo.ranking"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "ranking-trap-model-number",
+      "patch": {
+        "title": "AuraSip Steel Water Bottle No. 1, Model AS-1"
+      },
+      "expect": [],
+      "forbid": [
+        "promo.ranking"
+      ]
+    },
+    {
+      "id": "contact",
+      "patch": {
+        "description": "Questions? Email care@aurasip.example or visit our website."
+      },
+      "expect": [
+        "content.contact"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "eco",
+      "patch": {
+        "bullets": [
+          "Eco-friendly and biodegradable packaging.",
+          "b",
+          "c",
+          "d",
+          "e"
+        ]
+      },
+      "expect": [
+        "claim.environment"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "guarantee",
+      "patch": {
+        "description": "Backed by our lifetime guarantee."
+      },
+      "expect": [
+        "promo.guarantee"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "bullets-three",
+      "patch": {
+        "bullets": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expect": [
+        "bullets.count"
+      ],
+      "forbid": []
+    }
+  ]
+}
