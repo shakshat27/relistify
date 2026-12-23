@@ -519,6 +519,64 @@
       "forbid": [
         "claim.medical"
       ]
+    },
+    {
+      "id": "real-fda-disclaimer",
+      "patch": {
+        "bullets": [
+          "Face coverings are not FDA-approved and not intended for medical use",
+          "Leak-proof flip lid that opens with one hand.",
+          "Made from 18/8 stainless steel with no plastic taste.",
+          "Fits most car cup holders and gym bag pockets.",
+          "Includes one bottle and one spare lid seal."
+        ]
+      },
+      "expect": [],
+      "forbid": [
+        "claim.fda"
+      ]
+    },
+    {
+      "id": "real-first-ingredient",
+      "patch": {
+        "bullets": [
+          "#1 ingredient is real chicken",
+          "Leak-proof flip lid that opens with one hand.",
+          "Made from 18/8 stainless steel with no plastic taste.",
+          "Fits most car cup holders and gym bag pockets.",
+          "Includes one bottle and one spare lid seal."
+        ]
+      },
+      "expect": [],
+      "forbid": [
+        "promo.ranking"
+      ]
+    },
+    {
+      "id": "real-number-one-seller",
+      "patch": {
+        "bullets": [
+          "The #1 bottle for hikers",
+          "Leak-proof flip lid that opens with one hand.",
+          "Made from 18/8 stainless steel with no plastic taste.",
+          "Fits most car cup holders and gym bag pockets.",
+          "Includes one bottle and one spare lid seal."
+        ]
+      },
+      "expect": [
+        "promo.ranking"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "real-qwerty",
+      "patch": {
+        "title": "AuraSip Wireless Keyboard, US Layout (QWERTY), Black"
+      },
+      "expect": [],
+      "forbid": [
+        "title.caps"
+      ]
     }
   ]
 }

@@ -95,7 +95,7 @@ function lintTitle(title: string, brand: string | undefined, L: typeof LIMITS, o
   }
 
   // ALL-CAPS words of 5+ letters that are not the brand. Short ones (USB, LED, BPA) are acronyms.
-  const caps = (unbranded.match(/\b[A-Z]{5,}\b/g) ?? []).filter((w) => !/\d/.test(w));
+  const caps = (unbranded.match(/\b[A-Z]{5,}\b/g) ?? []).filter((w) => !/\d|^(?:QWERTY|QWERTZ|AZERTY)$/.test(w));
   if (caps.length) {
     push({
       rule: "title.caps",
@@ -120,7 +120,7 @@ function lintBullets(bullets: string[], L: typeof LIMITS, out: Finding[]) {
   if (filled.length !== L.bulletCount) {
     out.push({
       rule: "bullets.count",
-      severity: filled.length > L.bulletCount ? "error" : "warning",
+      severity: "warning", // 41% of real US listings in the ABO dataset have more than five
       field: "bullets",
       message: `${filled.length} bullet points; Amazon shows ${L.bulletCount}.`,
     });

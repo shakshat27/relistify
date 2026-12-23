@@ -35,13 +35,38 @@ Limits vary by category and marketplace, and Amazon changes them. Treat this as 
 ## Tests and eval
 
 ```bash
-npm test        # 173 tests; Ollama is replaced by a stub, no model is needed
+npm test        # 182 tests; Ollama is replaced by a stub, no model is needed
 npm run eval    # linter golden set + generate/repair loop, offline
 ```
 
-**Linter golden set.** [`evals/lint-cases.json`](../evals/lint-cases.json) has 48 hand-written cases. It includes false-positive traps such as "heat-treated", "prevents cold drinks from warming up", "resin cures in 60 seconds", "2 x 500 ml", "BPA Free" and a brand name containing `!`. Current result: 48/48 cases pass, 30/30 expected findings fire and 18/18 traps stay quiet. The cases were written alongside the rules, so this guards against regressions; it is not a measure of accuracy on real listings.
+**Linter golden set.** [`evals/lint-cases.json`](../evals/lint-cases.json) has 52 cases, 48 hand-written and 4 taken from real listings. It includes false-positive traps such as "heat-treated", "prevents cold drinks from warming up", "resin cures in 60 seconds", "2 x 500 ml", "BPA Free" and a brand name containing `!`. Current result: 52/52 cases pass, 31/31 expected findings fire and 21/21 traps stay quiet. The cases were written alongside the rules, so this guards against regressions; it is not a measure of accuracy on real listings.
 
 **Pipeline.** The offline fake provider runs on four briefs with risky seller claims and takes them from 8 rule errors to 0. This measures the generate → lint → repair loop, not copy quality. **No live model has been run against this version**, so the prompts and the default model are untested on real output.
+
+### Checked against real listings
+
+[Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) (ABO, © Amazon.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) holds 147,702 products that were on Amazon. To repeat the check, download `abo-listings.tar` (83 MB) from that page, unpack it, and run:
+
+```bash
+npm run reality -- path/to/unpacked test                # how often each rule fires
+npm run reality -- path/to/unpacked dev title.repeat    # with examples of one rule
+npm run norms -- path/to/unpacked                       # rebuild src/lib/norms.json
+```
+
+US listings with English titles and bullets are split in two by a hash of their bullets, so colour variants of one product stay in the same half. Rules were corrected on the `dev` half (9,103 listings) and measured once on the `test` half (8,616).
+
+| Test half | Before | After |
+| --- | --- | --- |
+| Listings with at least one error | 44.1% | 1.4% |
+| of which "more than 5 bullets" | 43.4% | now a warning |
+
+What changed: more than five bullets is a warning; "not FDA-approved" is no longer an FDA claim; "#1 ingredient" and "#1 grade" are no longer ranking claims; QWERTY and AZERTY are not shouting. Almost all of the improvement comes from the bullet rule.
+
+On the `dev` half, most of the health and germ errors that remain are on real medicines and disinfectants, which may make those claims. Other sellers may not, so those rules stay errors.
+
+This only measures false alarms. ABO has no rejected listings, so it can't show how many bad listings the rules miss.
+
+`src/lib/norms.json` holds the 10th, 50th and 90th percentile of title and bullet lengths for 40 product types and for all of them together. On the test half, 80 to 92% of listings fall inside their type's range, where at least 80% is expected.
 
 ## API
 

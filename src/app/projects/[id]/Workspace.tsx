@@ -9,6 +9,7 @@ import type { PipelineResult, Stage } from "@/lib/pipeline";
 import type { ProjectView } from "@/lib/service";
 import type { Brief, Finding, ListingDraft, MasterRecord, Variant } from "@/lib/types";
 import ProviderBadge from "@/app/components/ProviderBadge";
+import RealListings from "@/app/components/RealListings";
 import Findings, { StatusChip } from "@/app/components/Findings";
 
 const SAMPLE_CSV = `sku,Color,Size
@@ -427,6 +428,7 @@ export default function Workspace({ initial }: { initial: ProjectView }) {
                 <StatusChip findings={findings} />
               </div>
               <Findings findings={findings} empty="Meets every rule Relistify checks." />
+              <RealListings draft={draft} category={project.category} />
               <div className="flex gap-2 pt-2">
                 <button className="btn-primary" disabled={!dirty || !!busy} onClick={save}>{busy === "save" ? "Saving…" : "Save edits"}</button>
                 <button className="btn" disabled={!dirty || !!busy} onClick={() => setDraft(saved)}>Discard</button>

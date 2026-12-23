@@ -99,8 +99,9 @@ Open <http://127.0.0.1:3000/projects>. **To stop**, press Ctrl+C in the terminal
 | `npm run dev` | start the app |
 | `npm run build`, then `npm start` | build and run the production version (the build downloads fonts, so it needs internet) |
 | `npm run demo` | add the sample project (`npm run demo -- --fresh` replaces old ones) |
-| `npm test` | 173 tests, no model needed |
+| `npm test` | 182 tests, no model needed |
 | `npm run eval` | check the rule checker and the repair loop, offline |
+| `npm run reality -- <folder>` | check the rules against real Amazon listings ([how to get them](docs/details.md#checked-against-real-listings)) |
 
 ## Settings
 
@@ -118,6 +119,8 @@ Set these as environment variables, or in `.env.local` (gitignored).
 
 ## Good to know
 
+- **The rules were checked against real listings.** On 8,616 US listings kept aside for this test, the share wrongly marked with an error fell from 44.1% to 1.4%. They are mostly Amazon's own brands and older than its 2025 title policy.
+- **Compared with real listings**, next to the rule check, shows how your draft's lengths compare with real ones of the same product type. See [CHANGELOG.md](CHANGELOG.md).
 - **Not yet run with a real model**, so the quality of the writing is untested.
 - **Passing the check doesn't guarantee Amazon accepts the listing.** Limits vary by category and marketplace, and Amazon changes them.
 - **Nothing is uploaded to Amazon.** You review the CSV and upload it.

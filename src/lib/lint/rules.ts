@@ -71,7 +71,7 @@ export const PHRASES: PhraseRule[] = [
   {
     id: "claim.fda",
     severity: "error",
-    pattern: /\bFDA[- ](?:approved|certified|registered|cleared)\b|\b(?:approved|certified|cleared) by the FDA\b/i,
+    pattern: /(?<!\b(?:not|non)[- ])\bFDA[- ](?:approved|certified|registered|cleared)\b|(?<!\bnot )\b(?:approved|certified|cleared) by the FDA\b/i,
     message: "FDA approval claim. Remove unless you hold and can show the approval.",
   },
   {
@@ -101,7 +101,7 @@ export const PHRASES: PhraseRule[] = [
   {
     id: "promo.ranking",
     severity: "error",
-    pattern: /(#1\b|\bnumber one\b|\bbest[- ]?sell(?:ers?|ing)\b|\btop[- ]rated\b|\bhot item\b|\bamazon'?s choice\b)/i,
+    pattern: /(#1\b(?! (?:ingredient|grade)\b)|\bnumber one\b|\bbest[- ]?sell(?:ers?|ing)\b|\btop[- ]rated\b|\bhot item\b|\bamazon'?s choice\b)/i,
     message: "Ranking or badge claim. Amazon awards these; sellers can't claim them.",
   },
   {
@@ -164,8 +164,8 @@ export const RULES: RuleInfo[] = [
   },
   {
     id: "bullets.count",
-    summary: `Exactly ${LIMITS.bulletCount} bullet points`,
-    source: "Seller Central: up to five key product features",
+    summary: `${LIMITS.bulletCount} bullet points (a warning: many live listings have more)`,
+    source: "Seller Central: up to five key product features; severity set from real listings (docs/details.md)",
     confidence: "reported",
   },
   {

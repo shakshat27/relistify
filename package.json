@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "eval": "tsx scripts/eval.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "reality": "tsx scripts/reality.ts",
+    "norms": "tsx scripts/norms.ts"
   },
   "dependencies": {
     "next": "16.2.4",
