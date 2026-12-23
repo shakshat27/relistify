@@ -62,57 +62,58 @@ export const PHRASES: PhraseRule[] = [
   {
     id: "claim.medical",
     severity: "error",
-    // A medical verb, up to two words, then a condition: "relieves back pain",
-    // "treats acne". "Heat-treated" or "a treat to hold" stay quiet.
-    pattern: /\b(?:cures?|cured|heals?|treats?|treating|prevents?|relieves?|eases?|remedy for)\s+(?:[a-z'-]+\s+){0,2}?(?:diseases?|pain|aches?|headaches?|migraines?|cancer|covid|infections?|anxiety|depression|arthritis|acne|eczema|insomnia|inflammation|diabetes|colds?|flu)\b|\bcures?\b/i,
+    // A medical verb, up to two words, then a condition ("relieves back pain"),
+    // or "back pain relief", or any cure that isn't resin or glue setting. "Heat-treated", "prevents cold
+    // drinks warming up" and "resin cures in 60 seconds" stay quiet.
+    pattern: /\b(?:cur(?:es?|ed|ing)|heal(?:s|ing)?|treat(?:s|ing)?|prevent(?:s|ing)?|reliev(?:es?|ing)|eas(?:es?|ing)|remedy for)\s+(?:[a-z'-]+\s+){0,2}?(?:diseases?|pain|aches?|headaches?|migraines?|cancer|covid|infections?|anxiety|depression|arthritis|acne|eczema|insomnia|inflammation|diabetes|colds|common cold|a cold(?=[.,;!]|$)|flu)\b|\b(?:pain|headache|migraine|arthritis|anxiety|eczema|acne) relief\b|(?<!\bUV[- ])\bcures?\b(?!\s+(?:in|at|under|within|to|time|times|lamp|process|cycle|temperature|fully|completely|quickly|fast|hard|for \d)\b)/i,
     message: "Disease or medical claim. Needs regulatory clearance; remove it.",
   },
   {
     id: "claim.fda",
     severity: "error",
-    pattern: /\bFDA[- ](?:approved|certified|registered)\b/i,
+    pattern: /\bFDA[- ](?:approved|certified|registered|cleared)\b|\b(?:approved|certified|cleared) by the FDA\b/i,
     message: "FDA approval claim. Remove unless you hold and can show the approval.",
   },
   {
     id: "claim.pesticide",
     severity: "error",
-    pattern: /\b(anti-?bacterial|anti-?microbial|anti-?fungal|anti-?viral|kills? (?:\d+(?:\.\d+)?% of )?(?:germs|bacteria|viruses|mold))\b/i,
+    pattern: /\b(?:anti[- ]?(?:bacterial|microbial|fungal|viral)|kill(?:s|ing)? (?:up to )?(?:\d+(?:\.\d+)?\s?% )?(?:of )?(?:all |most |common |harmful |household )?(?:germs|bacteria|viruses|mou?ld|mildew|fungus))\b/i,
     message: "Pesticidal claim (EPA-regulated in the US). Remove unless the product is registered.",
   },
   {
     id: "claim.toxicity",
     severity: "warning",
-    pattern: /\b(non-?toxic|chemical-?free|100% safe|completely safe)\b/i,
+    pattern: /\b(non[- ]?toxic|chemical[- ]?free|100% safe|completely safe)\b/i,
     message: "Absolute safety claim. Needs substantiation; prefer a specific, testable statement.",
   },
   {
     id: "claim.environment",
     severity: "warning",
-    pattern: /\b(eco-?friendly|environmentally friendly|biodegradable|compostable|green product)\b/i,
+    pattern: /\b(eco[- ]?friendly|environmentally friendly|biodegradable|compostable|green product)\b/i,
     message: "Environmental claim. Needs certification; name the certification instead.",
   },
   {
     id: "promo.price",
     severity: "error",
-    pattern: /\b(free shipping|on sale|sale price|discount(?:ed)?|cheapest|lowest price|best price|limited[- ]time offer|buy now)\b/i,
+    pattern: /\b(free shipping|on sale|sale price|discount(?:ed)?|cheapest|lowest price|best price|limited[- ]time offer|buy now|\d{1,2}% off)\b/i,
     message: "Pricing or promotional language is not allowed in listing content.",
   },
   {
     id: "promo.ranking",
     severity: "error",
-    pattern: /(#1\b|\bnumber one\b|\bbest[- ]?sell(?:er|ing)\b|\btop[- ]rated\b|\bhot item\b|\bamazon'?s choice\b)/i,
+    pattern: /(#1\b|\bnumber one\b|\bbest[- ]?sell(?:ers?|ing)\b|\btop[- ]rated\b|\bhot item\b|\bamazon'?s choice\b)/i,
     message: "Ranking or badge claim. Amazon awards these; sellers can't claim them.",
   },
   {
     id: "promo.guarantee",
     severity: "warning",
-    pattern: /\b(100% (?:satisfaction|money[- ]back)|satisfaction guaranteed|money[- ]back guarantee|lifetime guarantee)\b/i,
+    pattern: /\b(100% (?:satisfaction|money[- ]back)|satisfaction guaranteed?|money[- ]back guaranteed?|lifetime guarantee)\b/i,
     message: "Guarantee claim. Only state guarantees you actually honour, and keep them out of the title.",
   },
   {
     id: "content.contact",
     severity: "error",
-    pattern: /(https?:\/\/|www\.|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\bcall us\b|\bvisit our (?:website|store)\b)/i,
+    pattern: /(https?:\/\/|www\.|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\b[a-z0-9-]+\.(?:com|org|co\.uk)\b|\bcall us\b|\bvisit our (?:website|store)\b)/i,
     message: "URLs, email addresses and contact prompts are not allowed.",
   },
   {
@@ -145,8 +146,8 @@ export const RULES: RuleInfo[] = [
   },
   {
     id: "title.repeat",
-    summary: `No word more than ${LIMITS.titleMaxWordRepeats} times in a title (articles, prepositions, conjunctions excepted)`,
-    source: "Trade-press summaries of the January 2025 title policy",
+    summary: `No word more than ${LIMITS.titleMaxWordRepeats} times in a title, singular and plural together (articles, prepositions, conjunctions excepted)`,
+    source: "Amazon staff reply in Seller Forums; trade-press summaries of the January 2025 title policy",
     confidence: "reported",
   },
   {

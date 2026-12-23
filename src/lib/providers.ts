@@ -1,6 +1,9 @@
 import { DRAFT_JSON_SCHEMA, parseDraft, ValidationError } from "./draft";
 import { LIMITS } from "./lint/rules";
-import type { Brief, Finding, ListingDraft, ProviderName } from "./types";
+import { OllamaClient, parseOllamaHost, ProviderError } from "./ollama";
+import type { Brief, Field, Finding, ListingDraft, ProviderName, ProviderStatus } from "./types";
+
+export { CancelledError, ProviderError } from "./ollama";
 
 export type ProviderResult = {
   draft: ListingDraft;
@@ -11,166 +14,161 @@ export type ProviderResult = {
 export interface ListingProvider {
   name: ProviderName;
   model: string;
-  generate(brief: Brief): Promise<ProviderResult>;
-  /** Rewrite a draft so the listed findings go away, keeping everything else. */
-  repair(brief: Brief, draft: ListingDraft, findings: Finding[]): Promise<ProviderResult>;
+  generate(brief: Brief, signal?: AbortSignal): Promise<ProviderResult>;
+  /** Rewrite the fields that have findings; the others come back unchanged. */
+  repair(brief: Brief, draft: ListingDraft, findings: Finding[], signal?: AbortSignal): Promise<ProviderResult>;
+  /** Whether a generation could run now. Never loads a model. */
+  status(): Promise<ProviderStatus>;
 }
 
-export class ProviderError extends Error {}
-
 // ---------------------------------------------------------------- prompts
+//
+// Written for small local models: short, one instruction per line, a number on
+// every limit, and a repair that only asks for the fields that are wrong.
 
-const RULES_TEXT = `Amazon rules the listing must follow:
-- Title: brand first, at most ${LIMITS.titleMaxChars} characters (aim for under ${LIMITS.titleRecommendedChars}), none of ! $ ? _ { } ^ ¬ ¦, no word more than twice, no ALL-CAPS words.
-- Exactly ${LIMITS.bulletCount} bullets, each under ${LIMITS.bulletMaxChars} characters, benefit first, facts not hype.
-- Description: plain text, under ${LIMITS.descriptionMaxChars} characters.
-- Search terms: lowercase, space separated, no commas, no words already in the title or brand, no competitor brands, under ${LIMITS.searchTermsMaxBytes} bytes.
-- Never: health or disease claims, FDA claims, antibacterial or germ-killing claims, eco claims without a named certification, prices, discounts, shipping, "best seller" or ranking claims, guarantees, URLs or contact details.
-- Use only facts given in the brief. Do not invent certifications, test results, materials or dimensions.`;
+const SYSTEM = "You write factual Amazon product listings. You reply with one JSON object and nothing else.";
+
+const FIELD_RULES: Record<Field, string> = {
+  title: `title: string. Start with the brand. Aim for 60 to ${LIMITS.titleRecommendedChars} characters, never over ${LIMITS.titleMaxChars}. No ! $ ? _ { } ^ and no ALL-CAPS words. Use each word at most twice. Leave out colour, size and pack count.`,
+  bullets: `bullets: array of exactly ${LIMITS.bulletCount} strings. Each is one sentence of 80 to 180 characters about one feature.`,
+  description: "description: string. Plain text, 3 to 5 sentences, under 1000 characters. No HTML or Markdown.",
+  searchTerms: "searchTerms: string. 10 to 20 lowercase words a shopper might type, separated by spaces. No commas, no brand names, no words from the title.",
+  imageGuidance: "imageGuidance: array of 3 to 7 strings, one short photo idea each, main image first.",
+};
+const FIELDS = Object.keys(FIELD_RULES) as Field[];
+
+const CLAIM_RULES = `Never write any of these, even if the seller's notes contain them (leave that note out):
+- health or medical claims, FDA approval, antibacterial or germ-killing claims
+- "eco-friendly", "non-toxic" or similar claims
+- prices, discounts, shipping, "best seller", "#1", guarantees
+- web addresses, email addresses, phone numbers
+Use only facts from the notes. Do not invent materials, sizes, certifications or test results.`;
+
+const describeFields = (fields: Field[]) =>
+  `Reply with a JSON object with ${fields.length === 1 ? "this key" : "these keys"}:\n${fields.map((f) => `- ${FIELD_RULES[f]}`).join("\n")}`;
+
+function sellerNotes(brief: Brief) {
+  const lines = [`Product: ${brief.productName}`, `Brand: ${brief.brand}`, `Category: ${brief.category}`];
+  if (brief.targetAudience) lines.push(`For: ${brief.targetAudience}`);
+  lines.push("Features:", ...brief.features.map((f) => `- ${f}`));
+  if (brief.differentiators?.length) lines.push("What sets it apart:", ...brief.differentiators.map((d) => `- ${d}`));
+  return lines.join("\n");
+}
 
 export function generatePrompt(brief: Brief) {
-  const list = (items?: string[]) => (items?.length ? items.map((i) => `- ${i}`).join("\n") : "- (none given)");
-  return `Write an Amazon listing for this product family.
+  return `Write an Amazon listing from the seller's notes.
 
-Product: ${brief.productName}
-Brand: ${brief.brand}
-Category: ${brief.category}
-Target audience: ${brief.targetAudience ?? "(not given)"}
+Seller's notes
+${sellerNotes(brief)}
+
 Tone: ${brief.tone ?? "clear and confident"}
 
-Key features:
-${list(brief.features)}
+${describeFields(FIELDS)}
 
-Differentiators:
-${list(brief.differentiators)}
+${CLAIM_RULES}`;
+}
 
-The title must not include colour, size or other variant attributes; those are added per SKU.
+/** Fields the repair pass rewrites: those with an error or a warning. */
+export const repairFields = (findings: Finding[]) =>
+  FIELDS.filter((field) => findings.some((f) => f.field === field && f.severity !== "info"));
 
-${RULES_TEXT}`;
+/** One instruction per finding, with the exact text to remove where there is one. */
+function repairStep(f: Finding, draft: ListingDraft) {
+  const place = f.field === "bullets" && f.index != null ? `bullets, item ${f.index + 1}` : f.field;
+  if (f.rule === "title.length") {
+    const over = draft.title.trim().length - LIMITS.titleRecommendedChars;
+    return `${place}: too long. Cut at least ${over} characters; keep the brand and product name.`;
+  }
+  if (f.rule === "bullets.length") return `${place}: too long. Rewrite it in under 180 characters.`;
+  if (/^(claim|promo|content)\./.test(f.rule) && f.match) {
+    return `${place}: remove the claim "${f.match}" and anything that means the same. ${f.message}`;
+  }
+  return `${place}: ${f.message}`;
 }
 
 export function repairPrompt(brief: Brief, draft: ListingDraft, findings: Finding[]) {
-  const issues = findings
-    .map((f) => `- [${f.rule}] ${f.field}${f.index != null ? ` #${f.index + 1}` : ""}: ${f.message}${f.match ? ` (found: "${f.match}")` : ""}`)
-    .join("\n");
-  return `This Amazon listing for "${brief.productName}" by ${brief.brand} breaks some listing rules.
-Fix every issue below. Change only what is needed; keep all other wording.
+  const fields = repairFields(findings);
+  const current = Object.fromEntries(fields.map((f) => [f, draft[f]]));
+  return `Part of this Amazon listing breaks the rules. Correct it.
 
-Issues:
-${issues}
+Seller's notes
+${sellerNotes(brief)}
 
-Current listing (JSON):
-${JSON.stringify(draft, null, 2)}
+Current text
+${JSON.stringify(current, null, 1)}
 
-${RULES_TEXT}`;
+Problems to fix
+${findings.filter((f) => f.severity !== "info").map((f, i) => `${i + 1}. ${repairStep(f, draft)}`).join("\n")}
+
+Change only what the problems need and copy the rest word for word.
+
+${describeFields(fields)}
+
+${CLAIM_RULES}`;
 }
 
-// ---------------------------------------------------------------- Gemini
+// ---------------------------------------------------------------- Ollama
 
-const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+/** 3.3 GB, so it fits an 8 GB GPU with an 8K context and room for the desktop. */
+export const DEFAULT_MODEL = "qwen3.5:4b";
 
-/** Cheapest stable model that supports thinkingLevel and JSON schema output (Dec 2026). */
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+/** Removes list markers and Markdown bold, which small models add out of habit. */
+const plain = (text: string) =>
+  text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^\s*(?:[-*\u2022]|\d\.)\s+/, "").trim();
 
-type GeminiResponse = {
-  candidates?: Array<{
-    finishReason?: string;
-    content?: { parts?: Array<{ text?: string; thought?: boolean }> };
-  }>;
-  promptFeedback?: { blockReason?: string };
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
-};
+const plainDraft = (draft: ListingDraft): ListingDraft => ({
+  title: plain(draft.title),
+  bullets: draft.bullets.map(plain),
+  description: draft.description.replace(/\*\*(.+?)\*\*/g, "$1").trim(),
+  searchTerms: draft.searchTerms.trim(),
+  imageGuidance: draft.imageGuidance.map(plain).filter(Boolean),
+});
 
-export class GeminiProvider implements ListingProvider {
-  readonly name = "gemini" as const;
+export class OllamaProvider implements ListingProvider {
+  readonly name = "ollama" as const;
+  readonly model: string;
 
-  constructor(
-    private apiKey: string,
-    readonly model: string = DEFAULT_GEMINI_MODEL,
-    private fetchImpl: typeof fetch = fetch,
-    private timeoutMs = 60_000
-  ) {
-    // The model comes from server config only (never a request), but it still
-    // lands in a URL path, so keep it to a plain model id.
-    if (!/^[a-z0-9][a-z0-9.-]{1,60}$/.test(model)) {
-      throw new ProviderError(`Invalid Gemini model id "${model}"`);
-    }
+  constructor(private client: OllamaClient) {
+    this.model = client.settings.model;
   }
 
-  /** The request body; exported through the class for tests. */
-  body(prompt: string) {
-    return {
-      systemInstruction: {
-        parts: [{ text: "You are an Amazon listing specialist. You write compliant, factual listings." }],
-      },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.4,
-        // Thinking tokens count against this cap, so leave plenty of room.
-        maxOutputTokens: 8192,
-        // Gemini 2.5 models take a token budget; Gemini 3 and 4 take a level.
-        thinkingConfig: this.model.startsWith("gemini-2.5") ? { thinkingBudget: 1024 } : { thinkingLevel: "low" },
-        responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: DRAFT_JSON_SCHEMA } },
-      },
+  private async write(prompt: string, fields: Field[], base: ListingDraft | null, signal?: AbortSignal): Promise<ProviderResult> {
+    const { properties } = DRAFT_JSON_SCHEMA;
+    const schema = {
+      ...DRAFT_JSON_SCHEMA,
+      properties: Object.fromEntries(fields.map((f) => [f, properties[f]])),
+      required: fields,
     };
+    const reply = await this.client.chatJson(
+      SYSTEM,
+      prompt,
+      schema,
+      (value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new ValidationError("the reply is not a JSON object");
+        const v = value as Record<string, unknown>;
+        for (const f of fields) if (v[f] == null) throw new ValidationError(`"${f}" is missing`);
+        const fresh = Object.fromEntries(fields.map((f) => [f, v[f]]));
+        const draft = plainDraft(parseDraft({ ...base, ...fresh }));
+        return base ? { ...base, ...Object.fromEntries(fields.map((f) => [f, draft[f]])) } : draft;
+      },
+      signal
+    );
+    return { draft: reply.value, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens };
   }
 
-  private async call(prompt: string): Promise<ProviderResult> {
-    let response: Response;
-    try {
-      response = await this.fetchImpl(`${GEMINI_BASE}/${encodeURIComponent(this.model)}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": this.apiKey },
-        body: JSON.stringify(this.body(prompt)),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (error) {
-      throw new ProviderError(`Gemini request failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    if (!response.ok) {
-      // Error bodies can be long; never echo request headers (the key) back.
-      const text = (await response.text()).slice(0, 500);
-      throw new ProviderError(`Gemini API error ${response.status}: ${text}`);
-    }
-    const data = (await response.json()) as GeminiResponse;
-    if (data.promptFeedback?.blockReason) {
-      throw new ProviderError(`Gemini blocked the prompt: ${data.promptFeedback.blockReason}`);
-    }
-    const candidate = data.candidates?.[0];
-    if (!candidate) throw new ProviderError("Gemini returned no candidates");
-    if (candidate.finishReason && candidate.finishReason !== "STOP") {
-      throw new ProviderError(`Gemini stopped early (${candidate.finishReason}); no draft was saved`);
-    }
-    const text = (candidate.content?.parts ?? [])
-      .filter((p) => !p.thought)
-      .map((p) => p.text ?? "")
-      .join("");
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new ProviderError("Gemini returned text that is not valid JSON");
-    }
-    let draft: ListingDraft;
-    try {
-      draft = parseDraft(json);
-    } catch (error) {
-      throw new ProviderError(`Gemini returned a malformed draft: ${(error as ValidationError).message}`);
-    }
-    const usage = data.usageMetadata ?? {};
-    return {
-      draft,
-      inputTokens: usage.promptTokenCount,
-      outputTokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0) || undefined,
-    };
+  generate(brief: Brief, signal?: AbortSignal) {
+    return this.write(generatePrompt(brief), FIELDS, null, signal);
   }
 
-  generate(brief: Brief) {
-    return this.call(generatePrompt(brief));
+  async repair(brief: Brief, draft: ListingDraft, findings: Finding[], signal?: AbortSignal) {
+    const fields = repairFields(findings);
+    if (!fields.length) return { draft };
+    return this.write(repairPrompt(brief, draft, findings), fields, draft, signal);
   }
 
-  repair(brief: Brief, draft: ListingDraft, findings: Finding[]) {
-    return this.call(repairPrompt(brief, draft, findings));
+  async status(): Promise<ProviderStatus> {
+    const check = await this.client.check();
+    return { provider: this.name, model: this.model, host: this.client.settings.host, ...check };
   }
 }
 
@@ -190,6 +188,10 @@ const sentence = (text: string) => {
 export class FakeProvider implements ListingProvider {
   readonly name = "fake" as const;
   readonly model = "fake-1";
+
+  async status(): Promise<ProviderStatus> {
+    return { provider: this.name, model: this.model, state: "ready" };
+  }
 
   async generate(brief: Brief): Promise<ProviderResult> {
     const f = brief.features;
@@ -264,12 +266,46 @@ export class FakeProvider implements ListingProvider {
 
 // ---------------------------------------------------------------- factory
 
-export function providerFromEnv(env: Record<string, string | undefined> = process.env): ListingProvider {
-  // Offline by default. A key on its own never turns on paid calls; Gemini is
-  // used only when RELISTIFY_PROVIDER=gemini is set explicitly.
-  const choice = (env.RELISTIFY_PROVIDER || "fake").toLowerCase();
+function intSetting(env: Env, key: string, fallback: number, min: number, max: number) {
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new ProviderError(`${key} must be a whole number from ${min} to ${max}, got "${raw}"`);
+  }
+  return n;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** The provider comes from server settings only; requests can't choose one. */
+export function providerFromEnv(env: Env = process.env, fetchImpl?: typeof fetch): ListingProvider {
+  const choice = (env.RELISTIFY_PROVIDER?.trim() || "ollama").toLowerCase();
   if (choice === "fake") return new FakeProvider();
-  if (choice !== "gemini") throw new ProviderError(`RELISTIFY_PROVIDER must be "gemini" or "fake", got "${choice}"`);
-  if (!env.GEMINI_API_KEY) throw new ProviderError("RELISTIFY_PROVIDER=gemini needs GEMINI_API_KEY");
-  return new GeminiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
+  if (choice !== "ollama") {
+    throw new ProviderError(`RELISTIFY_PROVIDER is "${choice}", which is not supported. Set it to "ollama" or "fake", or remove it to use Ollama.`);
+  }
+  return new OllamaProvider(
+    new OllamaClient(
+      {
+        host: parseOllamaHost(env.OLLAMA_HOST),
+        model: env.RELISTIFY_MODEL?.trim() || DEFAULT_MODEL,
+        numCtx: intSetting(env, "RELISTIFY_NUM_CTX", 8192, 4096, 1_048_576),
+        // Per model call. AbortSignal.timeout takes at most 2^31 - 1 ms.
+        timeoutMs: intSetting(env, "RELISTIFY_TIMEOUT_MS", 900_000, 1_000, 2_147_483_647),
+        allowCloud: /^(1|true|yes)$/i.test(env.RELISTIFY_ALLOW_CLOUD?.trim() ?? ""),
+      },
+      fetchImpl
+    )
+  );
+}
+
+/** For the status route: a settings mistake is a status, not an exception. */
+export async function providerStatus(env?: Env, fetchImpl?: typeof fetch): Promise<ProviderStatus> {
+  try {
+    return await providerFromEnv(env, fetchImpl).status();
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    return { provider: null, model: null, state: "misconfigured", message: error.message };
+  }
 }

@@ -46,7 +46,7 @@ async function main() {
   console.log(`Created "${NAME}" (${project.id})`);
   console.log(`  first draft: ${errs(result.initialFindings)} rule errors -> after autofix + repair: ${errs(result.findings)}`);
   console.log(`  catalog: 5 SKUs (one has a variant name long enough to push its title over 200 characters)`);
-  console.log(`Open http://localhost:3000/projects/${project.id}`);
+  console.log(`Open http://127.0.0.1:3000/projects/${project.id}`);
   store.close();
 }
 

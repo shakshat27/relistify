@@ -12,7 +12,8 @@ export const GET = handle(async (_request, ctx: Ctx) => {
   if (!view.master) throw new HttpError(409, "Generate a master listing first");
   if (!view.variants.length) throw new HttpError(409, "Import a SKU catalog first");
   const slug = view.project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "listings";
-  return new Response(exportCsv(view.variants), {
+  // The BOM makes Excel read the file as UTF-8; without it "é" opens as "Ã©".
+  return new Response("\ufeff" + exportCsv(view.variants), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${slug}-listings.csv"`,

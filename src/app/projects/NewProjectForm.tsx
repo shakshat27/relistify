@@ -30,11 +30,20 @@ export default function NewProjectForm() {
 
   return (
     <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-[1.3fr_1fr_1fr_auto]">
-      <input name="name" required maxLength={120} placeholder="Project, e.g. Steel bottles 2027" className="field" />
-      <input name="brand" required maxLength={120} placeholder="Brand" className="field" />
-      <input name="category" required maxLength={120} placeholder="Category" className="field" />
-      <button disabled={busy} className="btn-primary">{busy ? "Creating…" : "Create"}</button>
-      {error ? <p className="text-sm text-red-700 sm:col-span-4">{error}</p> : null}
+      <label>
+        <span className="label">Project</span>
+        <input name="name" required maxLength={120} placeholder="Steel bottles 2027" className="field" />
+      </label>
+      <label>
+        <span className="label">Brand</span>
+        <input name="brand" required maxLength={120} placeholder="AuraSip" className="field" />
+      </label>
+      <label>
+        <span className="label">Category</span>
+        <input name="category" required maxLength={120} placeholder="Water Bottles" className="field" />
+      </label>
+      <button disabled={busy} className="btn-primary self-end">{busy ? "Creating…" : "Create"}</button>
+      {error ? <p role="alert" className="text-sm text-red-700 sm:col-span-4">{error}</p> : null}
     </form>
   );
 }

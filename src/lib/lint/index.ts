@@ -13,17 +13,35 @@ export const byteLength = (text: string) => encoder.encode(text).length;
 
 /** Lowercase word tokens; keeps internal hyphens, apostrophes and decimals. */
 export function words(text: string): string[] {
-  return (text.toLowerCase().match(/[\p{L}\p{N}]+(?:[-'.][\p{L}\p{N}]+)*/gu) ?? []);
+  // \p{M}: vowel signs and accents. Without it Hindi or Thai words fall apart.
+  return text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:[-'.][\p{L}\p{N}\p{M}]+)*/gu) ?? [];
 }
 
 function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The title with the brand name removed, so brand characters are not flagged. */
-function withoutBrand(title: string, brand?: string) {
-  if (!brand?.trim()) return title;
-  return title.replace(new RegExp(escapeRegExp(brand.trim()), "gi"), " ");
+/** Finds the brand as a whole word: the brand "Cool" is not in "Cooler". */
+function brandPattern(brand: string | undefined) {
+  const name = brand?.trim();
+  return name ? new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}\\p{M}])`, "giu") : null;
+}
+
+/** The text with the brand blanked out (same length), so the brand itself is never flagged. */
+function withoutBrand(text: string, brand?: string) {
+  const pattern = brandPattern(brand);
+  return pattern ? text.replace(pattern, (m) => " ".repeat(m.length)) : text;
+}
+
+/** Folds "bottles" into "bottle" when a title has both; Amazon counts them as one word. */
+function mergePlurals(counts: Map<string, number>) {
+  for (const [w, n] of [...counts]) {
+    const singular = [w.replace(/ies$/, "y"), w.replace(/es$/, ""), w.replace(/s$/, "")]
+      .find((x) => x !== w && x.length > 2 && counts.has(x));
+    if (!singular) continue;
+    counts.set(singular, counts.get(singular)! + n);
+    counts.delete(w);
+  }
 }
 
 function lintTitle(title: string, brand: string | undefined, L: typeof LIMITS, out: Finding[]) {
@@ -64,12 +82,13 @@ function lintTitle(title: string, brand: string | undefined, L: typeof LIMITS, o
     if (REPEAT_EXEMPT.has(w) || /^\d/.test(w) || w.length < 2) continue;
     counts.set(w, (counts.get(w) ?? 0) + 1);
   }
+  mergePlurals(counts);
   for (const [w, n] of counts) {
     if (n > L.titleMaxWordRepeats) {
       push({
         rule: "title.repeat",
         severity: "error",
-        message: `"${w}" appears ${n} times; at most ${L.titleMaxWordRepeats} allowed.`,
+        message: `"${w}" appears ${n} times, plurals included; at most ${L.titleMaxWordRepeats} allowed.`,
         match: w,
       });
     }
@@ -86,8 +105,9 @@ function lintTitle(title: string, brand: string | undefined, L: typeof LIMITS, o
     });
   }
 
-  if (brand?.trim() && !trimmed.toLowerCase().startsWith(brand.trim().toLowerCase())) {
-    push({ rule: "title.brand", severity: "info", message: `Title doesn't start with the brand "${brand.trim()}".` });
+  const startsWithBrand = brandPattern(brand);
+  if (startsWithBrand && trimmed.search(startsWithBrand) !== 0) {
+    push({ rule: "title.brand", severity: "info", message: `Title doesn't start with the brand "${brand!.trim()}".` });
   }
 }
 
@@ -159,27 +179,37 @@ function lintSearchTerms(terms: string, title: string, brand: string | undefined
   }
 }
 
-function lintPhrases(draft: ListingDraft, out: Finding[]) {
+const PHRASE_PATTERNS = PHRASES.map((rule) => ({ rule, pattern: new RegExp(rule.pattern, "gi") }));
+
+/** One finding per distinct phrase, so a repair sees every claim, not just the first. */
+function lintPhrases(draft: ListingDraft, brand: string | undefined, out: Finding[]) {
   const texts: Array<{ field: Field; index?: number; text: string }> = [
     { field: "title", text: draft.title },
     ...draft.bullets.map((text, index) => ({ field: "bullets" as const, index, text })),
     { field: "description", text: draft.description },
     { field: "searchTerms", text: draft.searchTerms },
   ];
-  for (const rule of PHRASES) {
-    for (const t of texts) {
-      if (rule.fields && !rule.fields.includes(t.field as never)) continue;
-      const m = t.text.match(rule.pattern);
-      if (!m) continue;
-      out.push({
-        rule: rule.id,
-        severity: rule.severity,
-        field: t.field,
-        index: t.index,
-        message: rule.message,
-        match: m[0],
-      });
-    }
+  // Models like curly apostrophes. Same length as the original, so match positions carry over.
+  const plain = texts.map((t) => t.text.replace(/\u2019/g, "'"));
+  for (const { rule, pattern } of PHRASE_PATTERNS) {
+    // Only a brand that reads like a claim ("Booking.com") is exempt from that rule.
+    const brandExempt = brand != null && brand.search(pattern) !== -1;
+    texts.forEach((t, i) => {
+      if (rule.fields && !rule.fields.includes(t.field as never)) return;
+      const seen = new Set<string>();
+      for (const m of (brandExempt ? withoutBrand(plain[i], brand) : plain[i]).matchAll(pattern)) {
+        if (seen.has(m[0].toLowerCase())) continue;
+        seen.add(m[0].toLowerCase());
+        out.push({
+          rule: rule.id,
+          severity: rule.severity,
+          field: t.field,
+          index: t.index,
+          message: rule.message,
+          match: t.text.slice(m.index, m.index + m[0].length),
+        });
+      }
+    });
   }
 }
 
@@ -202,7 +232,7 @@ export function lintDraft(draft: ListingDraft, options: LintOptions = {}): Findi
     });
   }
   lintSearchTerms(draft.searchTerms, draft.title, options.brand, L, out);
-  lintPhrases(draft, out);
+  lintPhrases(draft, options.brand, out);
   return out.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }
 
@@ -225,7 +255,7 @@ export function autofix(draft: ListingDraft, options: LintOptions = {}): Listing
 
   let title = draft.title;
   // Remove forbidden characters outside the brand name.
-  const brandRe = brand ? new RegExp(escapeRegExp(brand), "gi") : null;
+  const brandRe = brandPattern(brand);
   const pieces = brandRe ? title.split(brandRe) : [title];
   const brands = brandRe ? title.match(brandRe) ?? [] : [];
   const cleaned = pieces.map((p) =>
@@ -236,10 +266,13 @@ export function autofix(draft: ListingDraft, options: LintOptions = {}): Listing
   const known = new Set([...words(title), ...words(brand)]);
   const seen = new Set<string>();
   const kept: string[] = [];
-  for (const w of words(draft.searchTerms.replace(/[,;]/g, " "))) {
-    if (known.has(w) || seen.has(w)) continue;
-    seen.add(w);
-    kept.push(w);
+  // Terms are kept as written ("1/2", "c++"); words() is only for comparing.
+  for (const raw of draft.searchTerms.toLowerCase().split(/[\s,;]+/)) {
+    const term = raw.replace(/^["'(.]+|["').:!?]+$/g, "");
+    const parts = words(term);
+    if (!parts.length || parts.every((w) => known.has(w)) || seen.has(term)) continue;
+    seen.add(term);
+    kept.push(term);
   }
   let searchTerms = "";
   for (const w of kept) {

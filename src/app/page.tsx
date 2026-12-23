@@ -3,7 +3,7 @@ import { RULES } from "@/lib/lint";
 
 const steps = [
   { n: "1", title: "Brief", text: "Product, brand, features and differentiators. Only these facts go into the copy." },
-  { n: "2", title: "Master listing", text: "Gemini writes one listing with structured output. Rule errors get one targeted repair pass." },
+  { n: "2", title: "Master listing", text: "A model on your own machine, run by Ollama, writes one listing. Rule errors get one targeted repair pass." },
   { n: "3", title: "Catalog", text: "Import a SKU CSV. Each SKU gets the master adapted with its own colour, size or pack." },
   { n: "4", title: "Check and export", text: "Every listing is linted before it leaves. Export a flat-file CSV with the issue counts per SKU." },
 ];

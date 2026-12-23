@@ -2,29 +2,29 @@ import type { Brief, ListingDraft } from "./types";
 
 export class ValidationError extends Error {}
 
-/** JSON Schema sent to the model; uses only keywords Gemini enforces. */
+/**
+ * JSON Schema sent to the model as `format`. Lengths are left to the prompt and
+ * the linter: a grammar maxLength would chop text mid-word.
+ */
 export const DRAFT_JSON_SCHEMA = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Amazon product title, brand first, at most 200 characters" },
+    title: { type: "string" },
     bullets: {
       type: "array",
       items: { type: "string" },
       minItems: 5,
       maxItems: 5,
-      description: "Exactly five key product features, each under 255 characters",
     },
-    description: { type: "string", description: "Product description, plain text, under 2000 characters" },
+    description: { type: "string" },
     searchTerms: {
       type: "string",
-      description: "Backend search terms: space separated, lowercase, no words already in the title, under 249 bytes",
     },
     imageGuidance: {
       type: "array",
       items: { type: "string" },
       minItems: 3,
       maxItems: 7,
-      description: "Shot list for the image stack, main image first",
     },
   },
   required: ["title", "bullets", "description", "searchTerms", "imageGuidance"],
@@ -37,10 +37,10 @@ function str(value: unknown, field: string, max = 5000): string {
   return value;
 }
 
-function strList(value: unknown, field: string, maxItems = 20): string[] {
+function strList(value: unknown, field: string, maxItems = 20, maxChars = 2000): string[] {
   if (!Array.isArray(value)) throw new ValidationError(`${field} must be a list`);
   if (value.length > maxItems) throw new ValidationError(`${field} has more than ${maxItems} items`);
-  return value.map((v, i) => str(v, `${field}[${i}]`, 2000));
+  return value.map((v, i) => str(v, `${field} line ${i + 1}`, maxChars));
 }
 
 /** Checks the shape only; content rules are the linter's job. */
@@ -66,7 +66,7 @@ export function parseBrief(value: unknown): Brief {
   };
   const optional = (key: string) => (v[key] == null ? undefined : str(v[key], key, 300).trim() || undefined);
   const list = (key: string) =>
-    v[key] == null ? [] : strList(v[key], key, 15).map((s) => s.trim()).filter(Boolean);
+    v[key] == null ? [] : strList(v[key], key, 15, 500).map((s) => s.trim()).filter(Boolean);
 
   const features = list("features");
   if (!features.length) throw new ValidationError("features needs at least one entry");

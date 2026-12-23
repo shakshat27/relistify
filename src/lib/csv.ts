@@ -1,8 +1,37 @@
 // Minimal RFC 4180 CSV: quoted fields, doubled quotes, CRLF or LF, BOM.
+// Also reads what Excel really produces: semicolons, tabs and legacy encodings.
 
 export class CsvError extends Error {}
 
-export function parseCsv(text: string): string[][] {
+/** Decodes a CSV file: UTF-8, UTF-16 with a BOM, or Windows-1252 (Excel's plain "CSV" format). */
+export function decodeCsv(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+/**
+ * The delimiter used by the header row. Cells pasted from a spreadsheet are tab
+ * separated, and Excel writes semicolons where the comma is the decimal mark.
+ */
+export function detectDelimiter(text: string): string {
+  const header = text.replace(/^\ufeff?\s*/, "").replace(/"[^"]*"/g, "").split(/[\r\n]/, 1)[0];
+  const count = (d: string) => header.split(d).length;
+  return [",", ";", "\t"].reduce((best, d) => (count(d) > count(best) ? d : best));
+}
+
+export function parseCsv(text: string, delimiter = ","): string[][] {
+  return parseRows(text, delimiter).filter((r) => !isBlank(r));
+}
+
+export const isBlank = (row: string[]) => row.every((cell) => cell.trim() === "");
+
+/** Every row, blank ones included, so row numbers match the spreadsheet. */
+export function parseRows(text: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -24,7 +53,7 @@ export function parseCsv(text: string): string[][] {
       }
     } else if (c === '"' && field === "") {
       quoted = true;
-    } else if (c === ",") {
+    } else if (c === delimiter) {
       row.push(field);
       field = "";
     } else if (c === "\n" || c === "\r") {
@@ -42,7 +71,7 @@ export function parseCsv(text: string): string[][] {
     row.push(field);
     rows.push(row);
   }
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
+  return rows;
 }
 
 function escapeCell(value: string) {

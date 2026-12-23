@@ -1,4 +1,4 @@
-import { CsvError, parseCsv, toCsv } from "./csv";
+import { CsvError, detectDelimiter, isBlank, parseRows, toCsv } from "./csv";
 import { lintDraft, summarize, words } from "./lint";
 import type { ListingDraft, Sku, Variant } from "./types";
 
@@ -8,54 +8,68 @@ export const MAX_ATTRIBUTES = 8;
 /**
  * Catalog CSV: one row per SKU. A "sku" column is required (any case); every
  * other column is a variant attribute such as Color or Size, kept in order.
+ * Anything that would lose or misplace a value is an error, not a guess.
  */
 export function parseCatalog(text: string): Sku[] {
-  const rows = parseCsv(text);
+  const rows = parseRows(text, detectDelimiter(text))
+    .map((cells, i) => ({ cells: cells.map((c) => c.trim()), row: i + 1 }))
+    .filter((r) => !isBlank(r.cells));
   if (rows.length < 2) throw new CsvError("Need a header row and at least one SKU row");
-  const header = rows[0].map((h) => h.trim());
+  const header = rows[0].cells;
   const skuCol = header.findIndex((h) => /^(seller[ _-]?)?sku$/i.test(h));
   if (skuCol === -1) throw new CsvError('Header needs a "sku" column');
+  const repeated = header.find((h, i) => h && header.findIndex((x) => x.toLowerCase() === h.toLowerCase()) !== i);
+  if (repeated) throw new CsvError(`Column "${repeated}" appears twice in the header`);
   const attrCols = header.map((h, i) => ({ h, i })).filter(({ h, i }) => i !== skuCol && h);
   if (attrCols.length > MAX_ATTRIBUTES) throw new CsvError(`At most ${MAX_ATTRIBUTES} attribute columns`);
   if (rows.length - 1 > MAX_SKUS) throw new CsvError(`At most ${MAX_SKUS} SKUs per project`);
 
   const seen = new Set<string>();
-  return rows.slice(1).map((r, n) => {
-    const sku = (r[skuCol] ?? "").trim();
-    if (!sku) throw new CsvError(`Row ${n + 2} has no SKU`);
-    if (sku.length > 40) throw new CsvError(`Row ${n + 2}: SKU longer than 40 characters`);
-    if (seen.has(sku.toLowerCase())) throw new CsvError(`Duplicate SKU "${sku}" on row ${n + 2}`);
+  return rows.slice(1).map(({ cells, row }) => {
+    const sku = cells[skuCol] ?? "";
+    if (!sku) throw new CsvError(`Row ${row} has no SKU`);
+    if (sku.length > 40) throw new CsvError(`Row ${row}: SKU longer than 40 characters`);
+    if (seen.has(sku.toLowerCase())) throw new CsvError(`Duplicate SKU "${sku}" on row ${row}`);
     seen.add(sku.toLowerCase());
+    const stray = cells.find((c, i) => c && !header[i]);
+    if (stray) {
+      throw new CsvError(`Row ${row}: "${stray.slice(0, 40)}" has no column name. If a value contains a comma, put it in quotes: "1,5 L"`);
+    }
     const attributes: Record<string, string> = {};
     for (const { h, i } of attrCols) {
-      const value = (r[i] ?? "").trim();
-      if (value.length > 100) throw new CsvError(`Row ${n + 2}: "${h}" is longer than 100 characters`);
+      const value = cells[i] ?? "";
+      if (value.length > 100) throw new CsvError(`Row ${row}: "${h}" is longer than 100 characters`);
       if (value) attributes[h] = value;
     }
     return { sku, attributes };
   });
 }
 
+/** True when `phrase` appears in `text` as consecutive words. */
+const hasPhrase = (text: string[], phrase: string[]) =>
+  text.some((_, i) => phrase.every((w, j) => text[i + j] === w));
+
 /**
  * One master listing, adapted to one SKU. Deterministic and free: the variant
- * values are appended to the title (skipping any the master already names),
- * and added to search terms. Bullets and description are shared, as they are
- * for Amazon variation children. Over-limit titles are reported, never cut.
+ * values are appended to the title (skipping any the master already names), and
+ * search terms the new title now covers are dropped. Bullets and description
+ * are shared, as they are for Amazon variation children. Over-limit titles are
+ * reported, never cut.
  */
 export function composeVariant(master: ListingDraft, sku: Sku, brand?: string): Variant {
-  const masterWords = new Set(words(master.title));
-  const values = Object.values(sku.attributes).filter((v) => {
-    const w = words(v);
-    return w.length && !w.every((x) => masterWords.has(x));
-  });
-  const title = values.length ? `${master.title.trim()}, ${values.join(", ")}` : master.title.trim();
+  const masterWords = words(master.title);
+  const values = Object.entries(sku.attributes)
+    // A bare number means nothing alone, and "24" may already be in "24 Hours".
+    .map(([name, value]) => (/^\d+(?:[.,]\d+)?$/.test(value) ? `${name} ${value}` : value))
+    .filter((v) => words(v).length && !hasPhrase(masterWords, words(v)));
+  const title = [master.title.trim(), ...values].join(", ");
 
-  const titleWords = new Set(words(title));
-  const existing = new Set(words(master.searchTerms));
-  const extra = Object.values(sku.attributes)
-    .flatMap(words)
-    .filter((w) => !titleWords.has(w) && !existing.has(w));
-  const searchTerms = [master.searchTerms.trim(), ...new Set(extra)].filter(Boolean).join(" ");
+  const added = new Set(values.flatMap(words).filter((w) => !masterWords.includes(w)));
+  const searchTerms = master.searchTerms
+    .trim()
+    .split(/\s+/)
+    .filter((term) => !(words(term).length && words(term).every((w) => added.has(w))))
+    .join(" ");
 
   const draft: ListingDraft = { ...master, title, searchTerms };
   return { sku: sku.sku, attributes: sku.attributes, draft, findings: lintDraft(draft, { brand }) };

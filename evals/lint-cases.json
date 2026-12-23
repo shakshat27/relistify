@@ -297,6 +297,228 @@
         "bullets.count"
       ],
       "forbid": []
+    },
+    {
+      "id": "repeat-plural",
+      "patch": {
+        "title": "AuraSip Bottle, Steel Bottles, Sports Bottle"
+      },
+      "expect": [
+        "title.repeat"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "repeat-trap-brand-inside-word",
+      "brand": "Cool",
+      "patch": {
+        "title": "Cool Cooler Bag, Cooling Cooled Insert"
+      },
+      "expect": [],
+      "forbid": [
+        "title.repeat"
+      ]
+    },
+    {
+      "id": "repeat-trap-not-a-plural",
+      "patch": {
+        "title": "AuraSip Glass Bottle, Glass Lid, Grass Green"
+      },
+      "expect": [],
+      "forbid": [
+        "title.repeat"
+      ]
+    },
+    {
+      "id": "medical-relief",
+      "patch": {
+        "description": "A cushion for back pain relief at your desk."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-ing",
+      "patch": {
+        "description": "Known for relieving joint pain."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-cold",
+      "patch": {
+        "description": "Drink it warm: it prevents a cold."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-trap-cold-drinks",
+      "patch": {
+        "description": "Double-wall steel prevents cold drinks from warming up."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.medical"
+      ]
+    },
+    {
+      "id": "medical-trap-resin-cures",
+      "patch": {
+        "description": "The UV resin cures in 60 seconds under a cure lamp."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.medical"
+      ]
+    },
+    {
+      "id": "fda-by-the",
+      "patch": {
+        "description": "Approved by the FDA for food contact."
+      },
+      "expect": [
+        "claim.fda"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "pesticide-trap-disclaimer",
+      "patch": {
+        "description": "The mesh keeps mold-prone corners easy to reach."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.pesticide"
+      ]
+    },
+    {
+      "id": "kills-all-germs",
+      "patch": {
+        "description": "Kills 99.9% of all germs on contact."
+      },
+      "expect": [
+        "claim.pesticide"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "eco-space",
+      "patch": {
+        "description": "Eco friendly pouch included."
+      },
+      "expect": [
+        "claim.environment"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "percent-off",
+      "patch": {
+        "description": "Get 20% off today."
+      },
+      "expect": [
+        "promo.price"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "percent-trap",
+      "patch": {
+        "description": "Cuts glare by 20% offset by a matte finish."
+      },
+      "expect": [],
+      "forbid": [
+        "promo.price"
+      ]
+    },
+    {
+      "id": "ranking-curly-apostrophe",
+      "patch": {
+        "description": "Amazon’s Choice for commuters."
+      },
+      "expect": [
+        "promo.ranking"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "ranking-plural",
+      "patch": {
+        "description": "One of our bestsellers."
+      },
+      "expect": [
+        "promo.ranking"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "contact-bare-domain",
+      "patch": {
+        "description": "Spare lids at aurasip.com."
+      },
+      "expect": [
+        "content.contact"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "contact-trap-brand-domain",
+      "brand": "Bottles.com",
+      "patch": {
+        "title": "Bottles.com Steel Water Bottle"
+      },
+      "expect": [],
+      "forbid": [
+        "content.contact"
+      ]
+    },
+    {
+      "id": "contact-trap-missing-space",
+      "patch": {
+        "description": "Fits 0.5 L.Store upright."
+      },
+      "expect": [],
+      "forbid": [
+        "content.contact"
+      ]
+    },
+    {
+      "id": "medical-cures-anything",
+      "patch": {
+        "description": "Cures hangovers overnight."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-the-cure",
+      "patch": {
+        "description": "The cure for dandruff."
+      },
+      "expect": [
+        "claim.medical"
+      ],
+      "forbid": []
+    },
+    {
+      "id": "medical-trap-uv-cure",
+      "patch": {
+        "description": "UV cure adhesive; cure time is 30 seconds, and it cures fully overnight."
+      },
+      "expect": [],
+      "forbid": [
+        "claim.medical"
+      ]
     }
   ]
 }

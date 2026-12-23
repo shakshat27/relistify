@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { getStore } from "@/lib/db";
+import ProviderBadge from "@/app/components/ProviderBadge";
 import NewProjectForm from "./NewProjectForm";
 
 export default async function ProjectsPage() {
@@ -8,11 +9,12 @@ export default async function ProjectsPage() {
   const projects = getStore().listProjects();
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Link href="/" className="text-xs uppercase tracking-[0.3em] text-muted">Relistify</Link>
           <h1 className="font-display text-3xl">Projects</h1>
         </div>
+        <ProviderBadge />
       </header>
 
       <section className="card p-6">
@@ -21,7 +23,7 @@ export default async function ProjectsPage() {
         <NewProjectForm />
       </section>
 
-      <section className="card overflow-hidden">
+      <section className="card overflow-x-auto">
         {projects.length ? (
           <table className="w-full text-sm">
             <thead className="bg-[color:var(--color-surface-muted)] text-left text-xs uppercase tracking-[0.15em] text-muted">

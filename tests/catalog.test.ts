@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { composeVariant, composeVariants, exportCsv, parseCatalog } from "../src/lib/catalog";
-import { CsvError, parseCsv } from "../src/lib/csv";
+import { CsvError, decodeCsv, parseCsv } from "../src/lib/csv";
 import { Store } from "../src/lib/db";
 import { brief, cleanDraft } from "./fixtures";
 
@@ -18,7 +18,26 @@ describe("csv", () => {
   });
 });
 
+describe("decodeCsv", () => {
+  it("reads UTF-8, Excel's Windows-1252 and UTF-16", () => {
+    expect(decodeCsv(new TextEncoder().encode("\ufeffsku,Rosé"))).toBe("sku,Rosé");
+    expect(decodeCsv(Uint8Array.from([...Buffer.from("sku,Ros\xe9 \x96 1", "latin1")]))).toBe("sku,Rosé – 1");
+    expect(decodeCsv(Uint8Array.from([0xff, 0xfe, ...Buffer.from("sku,é", "utf16le")]))).toBe("sku,é");
+  });
+});
+
 describe("parseCatalog", () => {
+  it.each([["tab", "\t"], ["semicolon", ";"]])("reads %s-separated cells", (_name, d) => {
+    expect(parseCatalog(["sku", "Color", "Size"].join(d) + "\n" + ["A", "Red", "1,5 L"].join(d))).toEqual([
+      { sku: "A", attributes: { Color: "Red", Size: "1,5 L" } },
+    ]);
+  });
+
+  it("is not fooled by a delimiter inside a quoted header", () => {
+    expect(parseCatalog('sku,"Color; finish; coat"\nA,Red')).toEqual([{ sku: "A", attributes: { "Color; finish; coat": "Red" } }]);
+  });
+
+
   it("takes any-case sku column and keeps attribute order", () => {
     const skus = parseCatalog("Color,SKU,Size\nBlue,AS-750-BLU,750 ml\nSage,AS-1L-SAG,1 L\n");
     expect(skus).toEqual([
@@ -32,6 +51,10 @@ describe("parseCatalog", () => {
     ["sku,color", /at least one SKU/],
     ["sku,color\nA,blue\na,red", /Duplicate SKU "a"/],
     ["sku,color\n,blue", /Row 2 has no SKU/],
+    ["sku,color\nA,red\n\n,\n,blue", /Row 5 has no SKU/],
+    ["sku,size\nA,1,5 L", /Row 2: "5 L" has no column name.*quotes/],
+    ["sku,,size\nA,lost,1 L", /"lost" has no column name/],
+    ["sku,Color,color\nA,red,blue", /"color" appears twice/],
     ["sku,color\nA," + "x".repeat(101), /longer than 100/],
   ])("rejects %j", (csv, error) => {
     expect(() => parseCatalog(csv)).toThrow(error);
@@ -49,6 +72,22 @@ describe("composeVariant", () => {
   it("does not repeat a value the master title already names", () => {
     const v = composeVariant(cleanDraft, { sku: "S1", attributes: { Material: "Steel", Color: "Red" } });
     expect(v.draft.title).toBe(`${cleanDraft.title}, Red`);
+  });
+
+  it("keeps a value whose words are only scattered through the master title", () => {
+    const master = { ...cleanDraft, title: "AuraSip Black Lid, Matte Steel Bottle" };
+    expect(composeVariant(master, { sku: "S1", attributes: { Color: "Matte Black" } }).draft.title).toBe(`${master.title}, Matte Black`);
+  });
+
+  it("names a bare number, even when the master has that number", () => {
+    const master = { ...cleanDraft, title: "AuraSip Bottle, Cold 24 Hours" };
+    expect(composeVariant(master, { sku: "S1", attributes: { "Pack Count": "24" } }).draft.title).toBe(`${master.title}, Pack Count 24`);
+  });
+
+  it("drops search terms the variant title now covers, but not the master's own repeats", () => {
+    const v = composeVariant({ ...cleanDraft, searchTerms: "thermos black bottle" }, { sku: "S1", attributes: { Color: "Black" } }, "AuraSip");
+    expect(v.draft.searchTerms).toBe("thermos bottle");
+    expect(v.findings.find((f) => f.rule === "searchTerms.redundant")?.match).toBe("bottle");
   });
 
   it("reports, never truncates, a variant title that goes over the limit", () => {

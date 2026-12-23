@@ -50,11 +50,20 @@ body {
   background: #fff;
   padding: 0.55rem 0.75rem;
   font-size: 0.875rem;
-  outline: none;
 }
 
 .field:focus {
   border-color: var(--color-ink);
+}
+
+:is(.field, .btn, .btn-primary, a, button):focus-visible,
+.btn:focus-within {
+  outline: 2px solid var(--color-accent-2);
+  outline-offset: 2px;
+}
+
+.field:disabled {
+  opacity: 0.6;
 }
 
 .field-error {

@@ -37,10 +37,20 @@ export type Finding = {
   match?: string;
 };
 
-export type ProviderName = "gemini" | "fake";
+export type ProviderName = "ollama" | "fake";
+
+export type ProviderStatus = {
+  provider: ProviderName | null;
+  model: string | null;
+  host?: string;
+  state: "ready" | "unreachable" | "model-missing" | "refused" | "error" | "misconfigured";
+  /** What is wrong and how to fix it, when state is not "ready". */
+  message?: string;
+};
 
 export type GenerationMeta = {
-  provider: ProviderName;
+  /** A plain string: drafts saved by earlier versions name providers that no longer exist. */
+  provider: string;
   model: string;
   /** Lint-guided repair passes that ran after the first draft. */
   repairs: number;

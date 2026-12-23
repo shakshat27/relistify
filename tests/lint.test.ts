@@ -97,7 +97,29 @@ describe("lintDraft", () => {
   });
 });
 
+describe("lintDraft details", () => {
+  it("reports every distinct claim in a field, with the text as written", () => {
+    const f = lintDraft({ ...cleanDraft, description: "Free shipping! On sale. free shipping. Amazon’s Choice." }, { brand: "AuraSip" });
+    expect(f.filter((x) => /^promo/.test(x.rule)).map((x) => x.match)).toEqual(["Free shipping", "On sale", "Amazon’s Choice"]);
+  });
+
+  it("wants the brand as a whole word at the start of the title", () => {
+    expect(rules({ ...cleanDraft, title: "Cooler Bag" }, "Cool")).toContain("title.brand");
+    expect(rules({ ...cleanDraft, title: "Cool Cooler Bag" }, "Cool")).not.toContain("title.brand");
+  });
+});
+
 describe("autofix", () => {
+  it("keeps search terms in scripts with combining marks, and terms with symbols", () => {
+    expect(autofix({ ...cleanDraft, searchTerms: "पानी की बोतल, 1/2 c++ \"thermos\"" }).searchTerms)
+      .toBe("पानी की बोतल 1/2 c++ thermos");
+  });
+
+  it("finds the brand only as a whole word", () => {
+    expect(autofix({ ...cleanDraft, title: "On! Compression_Sock" }, { brand: "On!" }).title).toBe("On! Compression Sock");
+    expect(autofix({ ...cleanDraft, searchTerms: "running compression" }, { brand: "On" }).searchTerms).toBe("running compression");
+  });
+
   it("removes forbidden characters outside the brand and cleans search terms", () => {
     const fixed = autofix(
       { ...cleanDraft, title: "Yahoo! Bottle? Great_value {new}", searchTerms: "bottle, thermos; thermos flask" },
